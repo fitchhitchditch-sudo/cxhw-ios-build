@@ -1,0 +1,90 @@
+name: CxhwApp
+options:
+  bundleIdPrefix: com.lzu
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  defaultConfig: Release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    MARKETING_VERSION: "2.16.0"
+    CURRENT_PROJECT_VERSION: "2160"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+  configs:
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      SWIFT_COMPILATION_MODE: wholemodule
+      DEAD_CODE_STRIPPING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: non-global
+      GCC_SYMBOLS_PRIVATE_EXTERN: YES
+      DEBUG_INFORMATION_FORMAT: dwarf
+
+targets:
+  CxhwApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Sources/App
+      - path: Sources/Core
+      - path: Sources/UI
+      - path: Sources/Shared
+      - path: Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lzu.cxhw
+        PRODUCT_NAME: CxhwApp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+    info:
+      path: Resources/App-Info.plist
+      properties:
+        CFBundleDisplayName: 学习通作业助手
+        CFBundleShortVersionString: "2.16.0"
+        CFBundleVersion: "2160"
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCalendarsFullAccessUsageDescription: 用于将学习通作业截止时间自动写入系统日历并设置提前提醒
+        NSCalendarsUsageDescription: 用于将学习通作业截止时间自动写入系统日历并设置提前提醒
+        NSCameraUsageDescription: 用于拍摄已完成的作业照片进行本地文字识别与完成打卡
+        NSPhotoLibraryUsageDescription: 用于从相册选择作业照片进行完成证明
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    dependencies:
+      - target: CxhwWidget
+        embed: true
+
+  CxhwWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Sources/Widget
+      - path: Sources/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lzu.cxhw.widget
+        PRODUCT_NAME: CxhwWidget
+        SKIP_INSTALL: YES
+    info:
+      path: Resources/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: 学习通作业小组件
+        CFBundleShortVersionString: "2.16.0"
+        CFBundleVersion: "2160"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

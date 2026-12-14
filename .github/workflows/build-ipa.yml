@@ -1,0 +1,102 @@
+name: Build iOS IPA (iOS 26 Native)
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build Unsigned ARM64 IPA (Xcode 26)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate Xcode 26+
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$XCODE_APP" ]; then
+            XCODE_APP=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          fi
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Inject encrypted secret into Secrets.swift
+        env:
+          CXHW_LLM_KEY: ${{ secrets.CXHW_LLM_KEY }}
+        run: |
+          python3 - << 'PY'
+          import os
+          key = os.environ.get("CXHW_LLM_KEY", "").strip().encode("utf-8")
+          mask = b"cxhw#2026$lzu@helper"
+          enc = [key[i] ^ mask[i % len(mask)] ^ ((i * 37 + 11) & 0xFF) for i in range(len(key))]
+          hex_bytes = ", ".join(f"0x{b:02X}" for b in enc)
+          swift = f'''import Foundation
+
+          enum Secrets {{
+              private static let mask: [UInt8] = Array("cxhw#2026$lzu@helper".utf8)
+              private static let d: [UInt8] = [{hex_bytes}]
+
+              static func llmKey() -> String {{
+                  guard !d.isEmpty else {{ return "" }}
+                  var raw = [UInt8](repeating: 0, count: d.count)
+                  for i in 0..<d.count {{
+                      let mix = UInt8((i * 37 + 11) & 0xFF)
+                      raw[i] = d[i] ^ mask[i % mask.count] ^ mix
+                  }}
+                  return String(bytes: raw, encoding: .utf8) ?? ""
+              }}
+          }}
+          '''
+          with open("Sources/Core/Secrets.swift", "w", encoding="utf-8") as f:
+              f.write("\n".join(line[10:] if line.startswith("          ") else line for line in swift.splitlines()) + "\n")
+          print(f"Injected {len(enc)} obfuscated bytes into Secrets.swift")
+          PY
+
+      - name: Install XcodeGen & generate Xcode project
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+          ls -la
+
+      - name: Build Release ARM64 CxhwApp
+        run: |
+          xcodebuild build \
+            -project CxhwApp.xcodeproj \
+            -scheme CxhwApp \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA artifacts (Full & No-Widget Compat)
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/CxhwApp.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built .app not found at $APP_PATH"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/ipa-full/Payload" "$RUNNER_TEMP/ipa-compat/Payload" "$RUNNER_TEMP/out"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa-full/Payload/CxhwApp.app"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa-compat/Payload/CxhwApp.app"
+          rm -rf "$RUNNER_TEMP/ipa-compat/Payload/CxhwApp.app/PlugIns"
+
+          (cd "$RUNNER_TEMP/ipa-full" && zip -qry "$RUNNER_TEMP/out/学习通作业助手-iOS-v2.16.0.ipa" Payload)
+          (cd "$RUNNER_TEMP/ipa-compat" && zip -qry "$RUNNER_TEMP/out/学习通作业助手-iOS-v2.16.0-无小组件兼容版.ipa" Payload)
+          ls -lh "$RUNNER_TEMP/out"
+
+      - name: Upload IPA Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: 学习通作业助手-iOS-v2.16.0-IPA
+          path: ${{ runner.temp }}/out/*.ipa
+          retention-days: 90
